@@ -3,8 +3,8 @@ import random
 import sys
 
 # Nastavení
-WIDTH, HEIGHT = 600, 400
-CELL_SIZE = 20
+WIDTH, HEIGHT = 1400, 800,
+CELL_SIZE = 5,
 FPS = 10
 
 # Barvy
@@ -56,14 +56,14 @@ class Snake:
 
 class Bombs:
     def __init__(self, snake_body, food_pos):
-        # Vygeneruje bomby na 10 % políček, mimo hada a jídlo
+        # Vygeneruje bomby na 5 % políček, mimo hada a jídlo
         self.positions = self.generate_bombs(snake_body, food_pos)
 
     def generate_bombs(self, snake_body, food_pos):
         cols = WIDTH // CELL_SIZE
         rows = HEIGHT // CELL_SIZE
         total_tiles = cols * rows
-        bomb_count = max(1, int(total_tiles * 0.1))
+        bomb_count = max(1, int(total_tiles * 0.05))
         all_positions = [(x * CELL_SIZE, y * CELL_SIZE) for x in range(cols) for y in range(rows)]
         forbidden = set(snake_body + [food_pos])
         available = [pos for pos in all_positions if pos not in forbidden]
@@ -112,48 +112,94 @@ def draw(screen, snake, food, bombs, score):
 
 def main(human=True):
     """
-    Spustí hlavní smyčku hry. Pokud human=True, ovládá hráč, jinak autoplayer.
+    Spustí hlavní smyčku hry. Pokud human=True, ovládá hráč.
+    Po skončení zobrazí leaderboard a tlačítko pro restart.
     """
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
     pygame.display.set_caption('Snake')
     clock = pygame.time.Clock()
-    snake = Snake()
-    food = Food()
-    bombs = Bombs(snake.body, food.position)
-    score = 0
-
-    while True:
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                pygame.quit()
-                sys.exit()
-            if human and event.type == pygame.KEYDOWN:
-                if event.key in [pygame.K_UP, pygame.K_w]:
-                    snake.change_direction(UP)
-                elif event.key in [pygame.K_DOWN, pygame.K_s]:
-                    snake.change_direction(DOWN)
-                elif event.key in [pygame.K_LEFT, pygame.K_a]:
-                    snake.change_direction(LEFT)
-                elif event.key in [pygame.K_RIGHT, pygame.K_d]:
-                    snake.change_direction(RIGHT)
-
-        if not human:
-            autoplayer(snake, food)
-
-        snake.move()
-        if snake.collides() or bombs.is_bomb(snake.body[0]):
-            break
-        if snake.body[0] == food.position:
-            snake.grow = True
-            score += 1
-            food.respawn(snake.body)
-            bombs = Bombs(snake.body, food.position)  # nové bomby po každém jídle
-        draw(screen, snake, food, bombs, score)
-        clock.tick(FPS)
-
+    leaderboard = load_leaderboard()
+    running = True
+    while running:
+        snake = Snake()
+        food = Food()
+        bombs = Bombs(snake.body, food.position)
+        score = 0
+        game_over = False
+        while not game_over:
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    pygame.quit()
+                    sys.exit()
+                if human and event.type == pygame.KEYDOWN:
+                    if event.key in [pygame.K_UP, pygame.K_w]:
+                        snake.change_direction(UP)
+                    elif event.key in [pygame.K_DOWN, pygame.K_s]:
+                        snake.change_direction(DOWN)
+                    elif event.key in [pygame.K_LEFT, pygame.K_a]:
+                        snake.change_direction(LEFT)
+                    elif event.key in [pygame.K_RIGHT, pygame.K_d]:
+                        snake.change_direction(RIGHT)
+            snake.move()
+            if snake.collides() or bombs.is_bomb(snake.body[0]):
+                game_over = True
+            if snake.body[0] == food.position:
+                snake.grow = True
+                score += 1
+                food.respawn(snake.body)
+                bombs = Bombs(snake.body, food.position)
+            draw(screen, snake, food, bombs, score)
+            clock.tick(FPS)
+        leaderboard = update_leaderboard(leaderboard, score)
+        show_leaderboard(screen, leaderboard, score)
+        # Čekání na restart nebo quit
+        waiting = True
+        while waiting:
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    pygame.quit()
+                    sys.exit()
+                if event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_r:
+                        waiting = False
+                    elif event.key == pygame.K_q:
+                        running = False
+                        waiting = False
     pygame.quit()
-    print(f'Konec hry! Skóre: {score}')
+
+# Leaderboard funkce
+import os
+LEADERBOARD_FILE = "leaderboard.txt"
+
+def load_leaderboard():
+    if not os.path.exists(LEADERBOARD_FILE):
+        return []
+    with open(LEADERBOARD_FILE, "r") as f:
+        scores = [int(line.strip()) for line in f.readlines() if line.strip().isdigit()]
+    return scores[:10]
+
+def update_leaderboard(leaderboard, score):
+    leaderboard.append(score)
+    leaderboard = sorted(leaderboard, reverse=True)[:10]
+    with open(LEADERBOARD_FILE, "w") as f:
+        for s in leaderboard:
+            f.write(f"{s}\n")
+    return leaderboard
+
+def show_leaderboard(screen, leaderboard, score):
+    screen.fill(BLACK)
+    font = pygame.font.SysFont(None, 48)
+    text = font.render(f"Konec hry! Skóre: {score}", True, RED)
+    screen.blit(text, (WIDTH//2 - text.get_width()//2, 40))
+    font2 = pygame.font.SysFont(None, 36)
+    screen.blit(font2.render("TOP 10 skóre:", True, WHITE), (WIDTH//2 - 100, 100))
+    for i, s in enumerate(leaderboard):
+        score_text = font2.render(f"{i+1}. {s}", True, WHITE)
+        screen.blit(score_text, (WIDTH//2 - 50, 140 + i*30))
+    info = font2.render("Stiskni R pro restart, Q pro ukončení", True, GREEN)
+    screen.blit(info, (WIDTH//2 - info.get_width()//2, HEIGHT - 60))
+    pygame.display.flip()
 
 # Jednoduchý autoplayer: jde za jídlem
 
@@ -173,5 +219,4 @@ def autoplayer(snake, food):
         snake.change_direction(UP)
 
 if __name__ == "__main__":
-    mode = input("Zvolte režim (human/auto): ").strip().lower()
-    main(human=(mode != "auto"))
+    main(human=True)
